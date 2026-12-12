@@ -1,7 +1,7 @@
 # Postmortem 01 | Invalid startup configuration
 
 **Date:** 12 December 2026 • controlled lab simulation • severity: critical  
-**Owner:** Yeldhose Babu (lab operator). **Status:** mitigated; healthy backend subsequently observed.
+**Owner:** Yeldhose Babu (lab operator). **Status:** resolved at final check; healthy backend and no active alerts observed.
 
 ## Summary and impact
 
@@ -16,10 +16,10 @@ A Helm upgrade deliberately set `backend.appMode=broken`. The sole backend repli
 | 16:44:09.773 (11:14:09.773 UTC) | Alertmanager records `OpsPulseCrashLoopBackOff` start, severity critical. |
 | 16:46:10 (11:16:10 UTC) | Sixth displayed Loki failure entry. |
 | 16:49:09 (11:19:09 UTC) | Alertmanager payload updated; alert active. |
-| After alert capture | Operator performed Helm rollback to previously healthy revision (reported done); exact rollback completion time not supplied. |
+| 16:52:01 (11:22:01 UTC) | Helm history revision 4 records rollback to revision 2. Exact first-ready timestamp was not captured. |
 | By 16:58:26 (11:28:26 UTC) | Recovered backend and original frontend both 1/1, zero restarts; backend is a new pod. |
 
-**Detection latency:** 67.820 seconds from first logged application failure to recorded alert start (~68 seconds). This measures alert start, not human acknowledgement or notification dispatch. Exact elapsed mitigation time requires the original rollback output/time file.
+**Detection latency:** 67.820 seconds from first logged application failure to recorded alert start (~68 seconds). This measures alert start, not human acknowledgement or notification dispatch. The Helm rollback recorded timestamp was about 9 minutes after the first error; this is not the precise service downtime or first-ready timestamp.
 
 ## Detection, diagnosis and recovery
 
@@ -57,3 +57,7 @@ See [reproduction steps](../tests/simulate-incidents.md).
 
 ![Later recovered backend and frontend](evidence/07-cpu-recovery.png)
 
+
+![Helm history showing rollback and healthy final workloads](evidence/13-final-health.png)
+
+![Final Alertmanager query showing no current alerts](evidence/17-alerts-cleared.png)

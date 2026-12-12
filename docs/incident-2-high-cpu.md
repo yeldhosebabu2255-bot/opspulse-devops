@@ -1,7 +1,7 @@
 # Postmortem 02 | Backend CPU saturation
 
 **Date:** 12 December 2026 • controlled lab simulation • severity: warning  
-**Owner:** Yeldhose Babu (lab operator). **Status:** resource usage recovered; alert clearance not directly captured.
+**Owner:** Yeldhose Babu (lab operator). **Status:** resolved at final check; resource usage recovered and no active alerts returned.
 
 ## Summary and impact
 
@@ -19,14 +19,14 @@ A bounded, 300-second Python busy loop was launched inside the existing backend 
 | ~17:00 | Grafana shows CPU beginning to fall after the timed loop. |
 | 17:00:52 (11:30:52 UTC) | kubectl top confirms backend 1m / 42Mi; both pods 1/1, no restarts. |
 
-**Time-to-detection:** approximately 2 minutes 9 seconds from the first visible rise (~16:55) to alert start. For exact injection-to-alert latency, use `evidence/incident-2/start-time.txt` from the EC2 execution; exact start was not provided. The rule's 60-second hold plus scrape and rate windows explains detection lag. The historical saved response had state active; final live alert clearance was not captured.
+**Time-to-detection:** approximately 2 minutes 9 seconds from the first visible rise (~16:55) to alert start. For exact injection-to-alert latency, use `evidence/incident-2/start-time.txt` from the EC2 execution; exact start was not provided. The rule's 60-second hold plus scrape and rate windows explains detection lag. The historical saved response had state active; a later live Alertmanager API query returned an empty array, confirming neither incident was active at the final check. Exact clearing time was not captured.
 
 ## Diagnosis, mitigation and evidence limitations
 
 - CPU saturation confirmed by the Grafana graph and independently by kubectl top.
 - Root cause is the deliberate Python busy loop, not an asserted application defect.
 - Mitigation was automatic termination after 300 seconds, followed by verified low CPU. No pod restart or Helm rollback was necessary.
-- The exec command's stdout is not application stdout captured by Promtail; no CPU-window Loki log screenshot was supplied. Query `{namespace="opspulse",container="backend",pod="opspulse-backend-85bccfdd7f-98dpq"}` with absolute time 16:54–17:01 IST (11:24–11:31 UTC). Record actual results, even if empty; no fabricated error logs. Use relevant HTTP request records to correlate load with application behavior where present. This is a remaining evidence item.
+- Loki query executed against the actual incident pod using the absolute time window 16:54–17:01 IST (11:24–11:31 UTC). It returned `status: success`, `result: []`, and zero log entries. The busy loop's exec stdout is not the app container's standard output collected by Promtail. No CPU-specific application logs were observed; metrics and alerts are the primary incident evidence. The empty result is retained, not presented as a captured error log.
 
 See [reproduction steps](../tests/simulate-incidents.md).
 
@@ -43,7 +43,7 @@ See [reproduction steps](../tests/simulate-incidents.md).
 | Action | Owner | Proposed deadline | Status |
 |---|---|---|---|
 | Stop stress workload (automatic 300 s timeout) and confirm normal CPU | Yeldhose (operator) | Incident day | Done |
-| Verify live alert resolves and retain Loki query results | Yeldhose (operator) | Before submission | Pending verification |
+| Verify live alert resolves and retain Loki query results | Yeldhose (operator) | Before submission | Done; query success, zero matching log entries |
 | Add load-testing thresholds and latency/error-rate SLOs | Application owner | 19 Dec 2026 | Proposed |
 | Evaluate horizontal autoscaling, replicas and isolated background work | Platform owner | 26 Dec 2026 | Proposed, outside single-VM PoC |
 
@@ -58,3 +58,7 @@ See [reproduction steps](../tests/simulate-incidents.md).
 ![Alert start and recovered pod CPU](evidence/07-cpu-recovery.png)
 
 ![kubectl top at saturation](evidence/08-cpu-top.png)
+
+![Final Alertmanager query showing no active alerts](evidence/17-alerts-cleared.png)
+
+![Historical CPU-window Loki query response](evidence/18-cpu-window-loki.png)

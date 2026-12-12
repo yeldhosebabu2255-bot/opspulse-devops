@@ -2,7 +2,7 @@
 
 **Candidate:** Yeldhose Babu  
 **Assessment:** 12 December 2026 · AWS Mumbai (single EC2 VM)  
-**Estimated submission:** 13 December 2026, 19:00 IST (subject to final workflow verification and reviewer access).
+**Estimated submission:** 13 December 2026, 19:00 IST (subject to reviewer access and final submission checks).
 
 OpsPulse is a real two-container service observability demo. Nginx presents a browser dashboard and proxies four API routes to a Python Flask/Gunicorn backend. The UI shows actual API availability, measured latency and process uptime; it does not simulate telemetry. Kubernetes, Prometheus and Loki provide infrastructure-level evidence independently.
 
@@ -121,6 +121,7 @@ See [tests/simulate-incidents.md](tests/simulate-incidents.md). Run only on the 
 - [Incident 2 postmortem](docs/incident-2-high-cpu.md)
 - [Operations runbook](docs/runbook.md)
 - [Security and design decisions](docs/security-design.md)
+- [Final verification evidence](docs/final-verification.md)
 
 ## Teardown (only after reviewer approval / demo complete)
 
@@ -140,7 +141,7 @@ If the assessment namespaces are exclusively dedicated to this project and all r
 ## Assumptions and acceptance status
 
 - Private repo access and restricted SSH are required for a live demonstration. Provide reviewer access securely; no public monitoring ports.
-- Both simulated incidents have observed evidence; confirm latest workflow success, both full dashboards with real metrics, latest alert clearance, and CPU-window application logs before sending the final submission. The CPU load command output is not a Loki application log and must not be misrepresented as one.
+- Both incidents have observed evidence and the final Alertmanager query returned no active alerts. Both dashboards show real metrics; the later sample-traffic P95 reading is approximately 4.7 ms. The CPU-window Loki query returned zero matching entries; exec stdout is not a Loki application log. The earlier CI run successfully completed both jobs (58 seconds); the final Helm revision 5 and all pods were healthy. The newest workflow completion and individual smoke-test log should still be checked before reviewer handoff.
 - Promtail is used because the exercise requests it; it reached end of life on 2 March 2026. Production migration to Alloy, multiple nodes/replicas, TLS, external notification and stronger policies are future work.
 - Do not advertise broader uptime, availability or account-level security than tested. No database, no HA and no external pager were required for this lab.
 
