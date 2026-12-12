@@ -1,0 +1,11 @@
+.env
+.env.*
+*.pem
+*.key
+*.kubeconfig
+kubeconfig
+.kube/
+__pycache__/
+*.pyc
+.venv/
+.DS_Store

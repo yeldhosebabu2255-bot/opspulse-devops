@@ -1,0 +1,78 @@
+name: OpsPulse CI/CD
+on:
+  push:
+    branches: [main, release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opspulse-deployment
+  cancel-in-progress: false
+
+env:
+  BACKEND_IMAGE: docker.io/yeldhose/opspulse-backend
+  FRONTEND_IMAGE: docker.io/yeldhose/opspulse-frontend
+
+jobs:
+  build:
+    name: Test, build and push
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run backend tests
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r app/requirements.txt
+          .venv/bin/python -m unittest discover -s tests -v
+      - name: Build both images
+        run: |
+          docker build -t "${BACKEND_IMAGE}:${GITHUB_SHA}" ./app
+          docker build -t "${FRONTEND_IMAGE}:${GITHUB_SHA}" ./frontend
+      - name: Log in and push images
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login -u yeldhose --password-stdin
+          trap 'docker logout' EXIT
+          docker push "${BACKEND_IMAGE}:${GITHUB_SHA}"
+          docker push "${FRONTEND_IMAGE}:${GITHUB_SHA}"
+
+  deploy:
+    name: Deploy to k3s using Helm
+    needs: build
+    runs-on: [self-hosted, Linux, X64, opspulse-deploy]
+    timeout-minutes: 15
+    steps:
+      - name: Check out deployment chart
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Deploy immutable image tags
+        run: |
+          helm lint ./helm/opspulse
+          helm upgrade --install opspulse ./helm/opspulse \
+            --namespace opspulse --reuse-values \
+            --set-string "backend.image.tag=${GITHUB_SHA}" \
+            --set-string "frontend.image.tag=${GITHUB_SHA}" \
+            --set-string "backend.appVersion=${GITHUB_SHA:0:7}" \
+            --set backend.appMode=normal \
+            --wait --timeout 5m
+          kubectl -n opspulse get pods,svc,ingress
+      - name: Smoke test the deployed API
+        run: |
+          LOG="$(mktemp)"
+          kubectl -n opspulse port-forward svc/frontend 18081:8080 > "$LOG" 2>&1 &
+          PF_PID=$!
+          trap 'kill "$PF_PID" 2>/dev/null || true; rm -f "$LOG"' EXIT
+          if ! curl -fsS --retry 12 --retry-delay 1 --retry-connrefused --max-time 5 http://127.0.0.1:18081/api/status \
+            | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["status"]=="operational"; assert d["version"]==sys.argv[1]; print("Smoke test passed:", d["version"])' "${GITHUB_SHA:0:7}"; then
+            cat "$LOG"
+            exit 1
+          fi
+          helm list -n opspulse

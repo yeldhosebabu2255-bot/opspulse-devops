@@ -1,0 +1,6 @@
+OpsPulse is installed in namespace {{ .Release.Namespace }}.
+Check workloads:
+  kubectl -n {{ .Release.Namespace }} get pods,svc,ingress
+Preview securely from the VM:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/frontend 8081:8080
+The backend metrics endpoint is private: backend:5000/metrics.

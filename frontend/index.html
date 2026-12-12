@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a111b">
+<title>OpsPulse · Service Observatory</title>
+<link rel="stylesheet" href="style.css">
+<script src="dashboard.js" defer></script>
+</head>
+<body>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+ <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+ <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></symbol>
+ <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/><path d="M7 7h.01M7 17h.01M13 7h4M13 17h4"/></symbol>
+ <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+ <symbol id="i-bolt" viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-12h-7l1-8z"/></symbol>
+ <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4v16h16M8 15l4-5 4 3 4-7"/></symbol>
+ <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/><path d="m9 12 2 2 4-5"/></symbol>
+ <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5 10a8 8 0 0 1 14-4l1 6M19 14a8 8 0 0 1-14 4l-1-6"/></symbol>
+ <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+ <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+ <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 8 4 4-4 4m6 0h4"/></symbol>
+ <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></symbol>
+</svg>
+<div class="shell">
+<aside class="sidebar">
+  <a class="brand" href="#overview" aria-label="OpsPulse overview"><div class="brand-icon"><svg class="icon"><use href="#i-pulse"/></svg></div><div><div class="wordmark">Ops<span>Pulse</span></div><div class="brand-sub">SERVICE OBSERVATORY</div></div></a>
+  <div class="workspace"><span class="workspace-icon"><svg class="icon"><use href="#i-cube"/></svg></span><div><strong>DevOps Workspace</strong><small>Hands-on evaluation</small></div></div>
+  <nav aria-label="Dashboard navigation">
+    <p class="nav-label">WORKSPACE</p>
+    <a class="navlink selected" href="#overview"><svg class="icon"><use href="#i-grid"/></svg>Overview</a>
+    <a class="navlink" href="#services"><svg class="icon"><use href="#i-server"/></svg>Service checks</a>
+    <a class="navlink" href="#telemetry"><svg class="icon"><use href="#i-chart"/></svg>Latency telemetry</a>
+    <a class="navlink" href="#observations"><svg class="icon"><use href="#i-list"/></svg>Observation log</a>
+  </nav>
+  <div class="side-bottom">
+    <div class="scope-card"><span class="scope-label"><span class="tiny-dot"></span> PROBE SCOPE</span><strong>Browser → API</strong><p>Live checks from this browser. Use Grafana for cluster-wide metrics and alerts.</p></div>
+    <div class="profile"><span class="avatar">YB</span><div><strong>Yeldhose Babu</strong><small>Project developer</small></div></div>
+  </div>
+</aside>
+<main>
+  <header class="topbar"><div class="crumb"><span>Observability</span><svg class="icon"><use href="#i-arrow"/></svg><strong>Overview</strong></div><div class="top-right"><span class="clock" id="clock">—</span><span id="connection" class="pill neutral"><span class="dot"></span> Connecting</span></div></header>
+  <div class="content" id="overview">
+    <section class="intro"><div><div class="eyebrow"><span class="line"></span> REAL-TIME SERVICE TELEMETRY</div><h1>Service overview<span>.</span></h1><p>Monitor application availability and performance in real time.</p></div><div class="controls"><button class="secondary" id="pause" aria-pressed="false">Pause auto-refresh</button><button class="primary" id="refresh"><svg class="icon"><use href="#i-refresh"/></svg> Refresh now</button></div></section>
+    <section class="hero status-unknown" id="hero" aria-live="polite">
+      <div class="hero-main"><div class="radar"><div class="radar-inner"><svg class="icon"><use href="#i-pulse"/></svg></div></div><div><div class="hero-kicker">APPLICATION AVAILABILITY</div><h2 id="headline">Establishing connection</h2><p id="statusDetail">Waiting for the first live service check.</p></div></div>
+      <div class="hero-meta"><span>LAST PROBE</span><strong id="lastProbe">Not checked yet</strong><small id="refreshMode">Automatic check every 5s</small></div>
+    </section>
+    <section class="metric-grid" aria-label="Key indicators">
+      <article class="metric"><div class="metric-top"><span>Backend uptime</span><span class="metric-icon teal"><svg class="icon"><use href="#i-clock"/></svg></span></div><div class="metric-value" id="uptime">—</div><div class="metric-foot">Current API process</div></article>
+      <article class="metric"><div class="metric-top"><span>API latency</span><span class="metric-icon purple"><svg class="icon"><use href="#i-bolt"/></svg></span></div><div class="metric-value" id="latency">—</div><div class="metric-foot">Browser round trip</div></article>
+      <article class="metric"><div class="metric-top"><span>API requests</span><span class="metric-icon blue"><svg class="icon"><use href="#i-chart"/></svg></span></div><div class="metric-value" id="requests">—</div><div class="metric-foot">Completed · current process</div></article>
+      <article class="metric"><div class="metric-top"><span>Service checks</span><span class="metric-icon amber"><svg class="icon"><use href="#i-shield"/></svg></span></div><div class="metric-value" id="checks">—<small> / 3</small></div><div class="metric-foot">Latest probe cycle</div></article>
+    </section>
+    <div class="detail-grid">
+      <section class="panel chart-panel" id="telemetry">
+        <div class="panel-head"><div><h2>Latency telemetry</h2><p>Measured API response times · last 40 probe cycles</p></div><span class="legend"><span></span> Latency (ms)</span></div>
+        <div class="chart-wrap"><svg id="chart" viewBox="0 0 640 245" role="img" aria-label="No latency samples yet"></svg><div class="chart-empty" id="chartEmpty">Waiting for measured samples…</div></div>
+        <div class="chart-summary"><div><span>Minimum</span><strong id="minimum">—</strong></div><div><span>Average</span><strong id="average">—</strong></div><div><span>Maximum</span><strong id="maximum">—</strong></div><div><span>Samples</span><strong id="sampleCount">0</strong></div></div>
+      </section>
+      <section class="panel service-panel" id="services">
+        <div class="panel-head"><div><h2>Service checks</h2><p>Live endpoint probes</p></div><svg class="icon faint"><use href="#i-shield"/></svg></div>
+        <div class="service-row"><span class="service-icon"><svg class="icon"><use href="#i-server"/></svg></span><div class="service-info"><strong>Backend API</strong><code>GET /api/status</code></div><span class="check neutral" id="checkApi">Pending</span></div>
+        <div class="service-row"><span class="service-icon"><svg class="icon"><use href="#i-pulse"/></svg></span><div class="service-info"><strong>Liveness</strong><code>GET /health</code></div><span class="check neutral" id="checkHealth">Pending</span></div>
+        <div class="service-row"><span class="service-icon"><svg class="icon"><use href="#i-shield"/></svg></span><div class="service-info"><strong>Readiness</strong><code>GET /ready</code></div><span class="check neutral" id="checkReady">Pending</span></div>
+        <div class="action-box"><div><strong>Send a test request</strong><p>Generate a real API request and log entry.</p></div><button class="secondary test-button" id="ping"><svg class="icon"><use href="#i-terminal"/></svg> Run</button></div>
+        <p class="action-result" id="pingResult" role="status">No manual request sent.</p>
+      </section>
+    </div>
+    <div class="bottom-grid">
+      <section class="panel observations" id="observations">
+        <div class="panel-head"><div><h2>Observation log</h2><p>Recent browser checks · not server or Loki logs</p></div><span class="subtle-badge">Last 6 events</span></div>
+        <div id="eventList" class="event-list"><div class="empty-event">No observations yet.</div></div>
+      </section>
+      <section class="panel deployment">
+        <div class="panel-head"><div><h2>Runtime details</h2><p>Reported by the backend</p></div><svg class="icon faint"><use href="#i-cube"/></svg></div>
+        <dl><div><dt>Application</dt><dd>OpsPulse</dd></div><div><dt>Version</dt><dd id="version">—</dd></div><div><dt>Instance</dt><dd id="instance">—</dd></div><div><dt>Process started</dt><dd id="started">—</dd></div></dl>
+      </section>
+    </div>
+    <footer><span>OpsPulse / Service Observatory</span><span>Developed by <strong>Yeldhose Babu</strong></span></footer>
+  </div>
+</main>
+</div>
+</body>
+</html>
