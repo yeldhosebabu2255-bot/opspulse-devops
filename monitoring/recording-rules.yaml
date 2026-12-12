@@ -1,0 +1,16 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: opspulse-recording
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: opspulse-service-recording
+      interval: 30s
+      rules:
+        - record: opspulse:backend_requests_per_second:rate2m
+          expr: sum(rate(app_requests_total{namespace="opspulse"}[2m]))
+        - record: opspulse:backend_cpu_cores:rate2m
+          expr: sum(rate(container_cpu_usage_seconds_total{namespace="opspulse",container="backend",pod=~"opspulse-backend-.*"}[2m]))

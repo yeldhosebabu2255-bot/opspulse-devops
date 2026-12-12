@@ -1,0 +1,12 @@
+loki:
+  image: docker.io/grafana/loki:3.6.7
+  storage: 5Gi
+  storageClass: local-path
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: 500m, memory: 768Mi}
+promtail:
+  image: docker.io/grafana/promtail:3.6.7
+  resources:
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {cpu: 200m, memory: 192Mi}

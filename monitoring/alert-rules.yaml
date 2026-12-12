@@ -1,0 +1,36 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: opspulse-alerts
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: opspulse-incidents
+      interval: 15s
+      rules:
+        - alert: OpsPulseCrashLoopBackOff
+          expr: max by (namespace, pod, container) (max_over_time(kube_pod_container_status_waiting_reason{namespace="opspulse",reason="CrashLoopBackOff"}[2m])) > 0
+          for: 30s
+          labels:
+            severity: critical
+          annotations:
+            summary: "OpsPulse container entered CrashLoopBackOff"
+            description: "A container in {{ $labels.pod }} has been observed in CrashLoopBackOff. Check previous logs, configuration and Helm history."
+        - alert: OpsPulseBackendUnavailable
+          expr: kube_deployment_status_replicas_available{namespace="opspulse",deployment="opspulse-backend"} == 0
+          for: 30s
+          labels:
+            severity: critical
+          annotations:
+            summary: "No available OpsPulse backend replica"
+            description: "The backend Deployment has no available replicas."
+        - alert: OpsPulseBackendHighCPU
+          expr: sum by (namespace, pod) (rate(container_cpu_usage_seconds_total{namespace="opspulse",container="backend",pod=~"opspulse-backend-.*"}[2m])) > 0.35
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "OpsPulse backend CPU above 350m"
+            description: "CPU usage exceeded 0.35 cores (70% of the backend's 500m limit) for one minute in {{ $labels.pod }}."

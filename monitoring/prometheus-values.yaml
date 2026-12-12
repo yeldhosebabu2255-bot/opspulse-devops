@@ -1,0 +1,108 @@
+# Compact settings for the 2-vCPU, 8-GB single-node assessment VM.
+defaultRules:
+  create: false
+grafana:
+  defaultDashboardsEnabled: false
+  admin:
+    existingSecret: opspulse-grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  persistence:
+    enabled: true
+    storageClassName: local-path
+    size: 1Gi
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 300m, memory: 384Mi}
+  sidecar:
+    dashboards:
+      enabled: true
+      searchNamespace: monitoring
+      label: grafana_dashboard
+      labelValue: "1"
+      provider:
+        allowUiUpdates: true
+    datasources:
+      enabled: true
+      uid: prometheus
+    resources:
+      requests: {cpu: 10m, memory: 24Mi}
+      limits: {cpu: 100m, memory: 96Mi}
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki.monitoring.svc.cluster.local:3100
+      isDefault: false
+      editable: true
+  service:
+    type: ClusterIP
+alertmanager:
+  enabled: true
+  alertmanagerSpec:
+    retention: 48h
+    resources:
+      requests: {cpu: 25m, memory: 64Mi}
+      limits: {cpu: 150m, memory: 192Mi}
+  # Inspect alerts in Alertmanager; no external messaging integration.
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      group_by: [alertname, namespace]
+      group_wait: 10s
+      group_interval: 1m
+      repeat_interval: 2h
+      receiver: local-demo
+      routes: []
+    receivers:
+      - name: local-demo
+prometheus:
+  prometheusSpec:
+    scrapeInterval: 30s
+    evaluationInterval: 15s
+    retention: 48h
+    retentionSize: 4GB
+    resources:
+      requests: {cpu: 150m, memory: 512Mi}
+      limits: {cpu: 800m, memory: 1400Mi}
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 5Gi
+prometheusOperator:
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 250m, memory: 384Mi}
+# K3s provides embedded control plane components, not distinct kube-system
+# deployments on their conventional ports. Avoid misleading down targets.
+kubeControllerManager:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+kubelet:
+  enabled: true
+  serviceMonitor:
+    cAdvisor: true
+    cAdvisorInterval: 30s
+nodeExporter:
+  enabled: true
+kubeStateMetrics:
+  enabled: true
+kube-state-metrics:
+  resources:
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {cpu: 150m, memory: 192Mi}
+prometheus-node-exporter:
+  resources:
+    requests: {cpu: 25m, memory: 32Mi}
+    limits: {cpu: 150m, memory: 128Mi}

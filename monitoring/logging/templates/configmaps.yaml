@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: opspulse-loki-config
+data:
+  loki.yaml: |
+    {{- .Files.Get "config/loki.yaml" | nindent 4 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: opspulse-promtail-config
+data:
+  promtail.yaml: |
+    {{- .Files.Get "config/promtail.yaml" | nindent 4 }}

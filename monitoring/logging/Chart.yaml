@@ -1,0 +1,6 @@
+apiVersion: v2
+name: opspulse-logging
+description: Single-replica Loki and legacy Promtail for the isolated assessment
+type: application
+version: 0.1.0
+appVersion: "3.6.7"

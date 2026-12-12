@@ -1,0 +1,46 @@
+grafana:
+  deploymentStrategy:
+    type: Recreate
+  sidecar:
+    dashboards:
+      enabled: false
+    datasources:
+      enabled: false
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: opspulse
+          orgId: 1
+          folder: OpsPulse
+          type: file
+          editable: true
+          options:
+            path: /var/lib/grafana/dashboards/opspulse
+  dashboardsConfigMaps:
+    opspulse: opspulse-dashboards
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+        - name: Prometheus
+          uid: prometheus
+          type: prometheus
+          access: proxy
+          url: http://monitoring-kube-prometheus-prometheus:9090
+          isDefault: true
+          jsonData:
+            httpMethod: POST
+            timeInterval: 30s
+        - name: Loki
+          uid: loki
+          type: loki
+          access: proxy
+          url: http://loki:3100
+        - name: Alertmanager
+          uid: alertmanager
+          type: alertmanager
+          access: proxy
+          url: http://monitoring-kube-prometheus-alertmanager:9093
+          jsonData:
+            implementation: prometheus

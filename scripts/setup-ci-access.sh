@@ -24,7 +24,7 @@ trap 'rm -f "$tmp"' EXIT
 chmod 600 "$tmp"
 # Request enough time for the assessment. The API server decides actual expiry.
 # Only a namespaced service account token is sent via stdin to create the config.
-kubectl -n opspulse create token opspulse-deployer --duration=48h | python3 -c '
+k3s kubectl -n opspulse create token opspulse-deployer --duration=48h | python3 -c '
 import base64, datetime, json, sys
 token=sys.stdin.read().strip()
 if not token: sys.exit("No service account token")

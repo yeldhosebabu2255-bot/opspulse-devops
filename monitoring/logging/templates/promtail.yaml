@@ -1,0 +1,94 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: opspulse-promtail
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: opspulse-promtail
+  namespace: opspulse
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: opspulse-promtail
+  namespace: opspulse
+subjects:
+  - kind: ServiceAccount
+    name: opspulse-promtail
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: opspulse-promtail
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: opspulse-promtail
+spec:
+  selector:
+    matchLabels:
+      app: opspulse-promtail
+  template:
+    metadata:
+      labels:
+        app: opspulse-promtail
+      annotations:
+        checksum/config: {{ .Files.Get "config/promtail.yaml" | sha256sum }}
+    spec:
+      serviceAccountName: opspulse-promtail
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: promtail
+          image: {{ .Values.promtail.image | quote }}
+          args: ["-config.file=/etc/promtail/promtail.yaml"]
+          env:
+            - name: HOSTNAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          ports:
+            - name: http
+              containerPort: 3101
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.promtail.resources | nindent 12 }}
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/promtail
+              readOnly: true
+            - name: logs
+              mountPath: /var/log/pods
+              readOnly: true
+            - name: positions
+              mountPath: /run/promtail
+      volumes:
+        - name: config
+          configMap:
+            name: opspulse-promtail-config
+        - name: logs
+          hostPath:
+            path: /var/log/pods
+            type: Directory
+        - name: positions
+          hostPath:
+            path: /var/lib/opspulse-promtail
+            type: DirectoryOrCreate

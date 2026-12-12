@@ -1,185 +1,146 @@
-# OpsPulse — Service Observatory
+# OpsPulse | DevOps hands-on evaluation
 
-A two-container application for Yeldhose Babu's DevOps hands-on evaluation.
-The web UI performs real HTTP probes, measures browser round-trip latency,
-and displays the backend's process-level uptime, completed requests and version.
-There are no pre-populated metrics. The chart starts empty and builds a history
-of up to 40 probe cycles; failures appear as gaps/red markers.
+**Candidate:** Yeldhose Babu  
+**Assessment:** 12 December 2026 · AWS Mumbai (single EC2 VM)  
+**Estimated submission:** 13 December 2026, 19:00 IST (subject to final workflow verification and reviewer access).
 
-## 1. Architecture
+OpsPulse is a real two-container service observability demo. Nginx presents a browser dashboard and proxies four API routes to a Python Flask/Gunicorn backend. The UI shows actual API availability, measured latency and process uptime; it does not simulate telemetry. Kubernetes, Prometheus and Loki provide infrastructure-level evidence independently.
 
-```text
-Browser (Mac) -> Nginx frontend :8080 -> backend:5000 (Flask + Gunicorn)
-                                           |                |
-                                           |                +-> stdout/stderr -> Loki (later)
-                                           +-> /metrics -> Prometheus (later)
-                                                            |
-                                                         Grafana (later)
+## Architecture
+
+```mermaid
+flowchart TB
+    GH[Private GitHub repository] --> CI[GitHub-hosted runner: tests and Docker builds]
+    CI --> REG[Docker Hub: commit SHA images]
+    CI --> CD[EC2 self-hosted runner: Helm upgrade]
+    subgraph EC2["Single Ubuntu EC2 VM • k3s"]
+      CD --> K8S[k3s API • namespaced RBAC]
+      T[Traefik ingress] --> F[frontend Service / Nginx :8080]
+      F --> B[backend Service / Flask :5000]
+      REG --> F
+      REG --> B
+      B -->|/metrics| P[Prometheus]
+      N[Node Exporter / cAdvisor / kube-state-metrics] --> P
+      B -->|stdout / stderr| PT[Promtail]
+      PT --> L[Loki]
+      P --> A[Alertmanager]
+      P --> G[Grafana]
+      L --> G
+      A --> G
+    end
+    MAC[Reviewer / Mac via SSH tunnel] --> F
+    MAC --> G
 ```
 
-For Kubernetes, create a ClusterIP backend Service named **backend**, port 5000,
-in the same namespace as the frontend. Use a separate frontend Service at 8080
-and a Traefik Ingress routing to that frontend. The backend is private.
-The Nginx frontend uses that Service's DNS name to proxy four API routes.
-No credentials are required by the sample app. If the assignment requires a
-demonstration of a Kubernetes Secret, create a separate non-committed runtime
-Secret and reference it in the Helm chart when we build the chart.
+The setup is non-HA by design. The assessment VM had 2 vCPUs, 7.6 GiB usable memory and a 38 GiB root filesystem (33 GiB free at measurement). Compared to the suggested 4 vCPU specification, CPU and usable disk are lower; RAM is larger. Compact resource requests, limits and 48-hour monitoring retention reduce pressure. No database is needed for this stateless demonstration; database was optional. Ubuntu was used; confirm the exact release on the running VM with `cat /etc/os-release`.
 
-This ZIP is the **application stage**, not the complete assessment:
-Helm charts, automated deployment, monitoring configuration, two live incident
-simulations with evidence, RCA/runbooks, and final presentation remain to be done.
+## Files
 
-## 2. Upload to EC2 from your Mac
+- `app/`, `frontend/`: source and Dockerfiles
+- `helm/opspulse/`: deployments, services, ingress, configuration, probe/resource settings, existing Secret reference
+- `.github/workflows/ci-cd.yml`: hosted build + restricted self-hosted deploy
+- `ci/deployer-rbac.yaml`, `scripts/`: deployment identity and registry Secret helpers
+- `monitoring/`: pinned Helm values, direct Grafana provisioning, ServiceMonitor, rules, dashboard JSON, Loki/Promtail chart
+- `tests/`: backend unit tests and incident reproduction
+- `docs/`: postmortems, operational runbook, security/design notes, evidence screenshots
 
-Download and keep the ZIP in Downloads. Open a **new Mac terminal** (not SSH).
-Replace the example key path and IP with your actual existing key and EC2 public IP.
-Use the SSH username that works on your instance (usually ubuntu).
+## Reproduce the environment
+
+1. Provision Ubuntu on a single EC2 instance in an appropriate region. Restrict SSH (TCP 22) to authorized IP addresses. Do not open the Kubernetes API, Docker API, Grafana or Prometheus to the internet. Use encrypted EBS where available.
+2. Install Docker, k3s, and Helm following their official Linux installation instructions: [Docker](https://docs.docker.com/engine/install/ubuntu/), [k3s](https://docs.k3s.io/quick-start), [Helm](https://helm.sh/docs/intro/install/). Record the exact installed versions. Use an amd64 Linux runner for the workflow.
+3. Clone this private repository on the VM with authorized Git access. Ensure the VM can access GitHub, Docker Hub, and the required Helm repositories. From the repo root as root:
 
 ```bash
-scp -i ~/Downloads/devops-key.pem ~/Downloads/OpsPulse.zip ubuntu@PUBLIC_IP:/home/ubuntu/
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+k3s kubectl get nodes
+helm version
+docker --version
+helm lint ./helm/opspulse
 ```
 
-In your **EC2 terminal**:
+4. Build and test locally if desired (do not commit credentials):
 
 ```bash
-cd /home/ubuntu
-unzip OpsPulse.zip
-cd OpsPulse
-ls -la
+docker build -t docker.io/yeldhose/opspulse-backend:v1 ./app
+docker build -t docker.io/yeldhose/opspulse-frontend:v1 ./frontend
+# Authenticate privately and push if using these initial tags.
+# Or use accessible pre-published v1 images.
+helm upgrade --install opspulse ./helm/opspulse -n opspulse \
+  --create-namespace --wait --timeout 5m
 ```
 
-You should see app/, frontend/, tests/, and this README.
-If the OpsPulse folder already exists, stop and avoid overwriting your work.
+Use a read-only registry Secret if private images or pull authentication are required: follow [HELM-SETUP.md](HELM-SETUP.md). The chart supports `imagePullSecrets` by existing Secret name; never commit the Secret contents.
 
-## 3. Build the two Docker images on EC2
+5. Set the Docker Hub push token in the GitHub Actions repository secret `DOCKERHUB_TOKEN`. Run `bash scripts/setup-ci-access.sh` as root, then register the Linux x64 self-hosted runner under the dedicated `opspulse-ci` account with label `opspulse-deploy`. Follow [CICD-SETUP.md](CICD-SETUP.md) for registration and running `./run.sh`. Refresh its short-lived namespace-scoped token before expiry. Push to main/release or manually dispatch the workflow; verify **both** jobs and API smoke test passed. Private repository only; deploy runner is not for untrusted pull requests.
 
-These commands assume your EC2 terminal is root (otherwise prefix Docker
-commands with sudo). Run them in the extracted OpsPulse directory.
+6. Install monitoring and logging:
 
 ```bash
-docker build -t opspulse-backend:v1 ./app
-docker build -t opspulse-frontend:v1 ./frontend
-docker images | grep opspulse
+bash monitoring/install-metrics.sh
+bash monitoring/install-logging.sh
+kubectl get pods,svc -n monitoring
+kubectl get prometheusrules,servicemonitors,alertmanager -n monitoring
 ```
 
-The first Dockerfile installs Python packages and starts Gunicorn. The frontend
-image serves the HTML/CSS/JS and forwards API requests to the backend. Both
-images run their applications as non-root users. The frontend requires no
-external CSS, fonts or JavaScript CDN.
+The metrics installer creates the dashboard ConfigMap before the Helm release. Chart 96.2.1 uses direct Grafana file provisioning (one Grafana container). Alertmanager routes to local-demo, without external notification. Loki and Promtail use pinned 3.6.7 images. Read [MONITORING-SETUP.md](MONITORING-SETUP.md) for detailed access and diagnostics.
 
-## 4. Run and verify (Docker only)
+## Access endpoints safely
 
-Use an isolated test network so this doesn't change your running k3s workloads.
+Run each port-forward in a separate EC2 terminal; leave open:
 
 ```bash
-docker network create opspulse-net
-docker run -d --name opspulse-backend --network opspulse-net --network-alias backend opspulse-backend:v1
-docker run -d --name opspulse-frontend --network opspulse-net -p 127.0.0.1:8080:8080 opspulse-frontend:v1
-docker ps
-curl -fsS http://127.0.0.1:8080/healthz
-curl -fsS http://127.0.0.1:8080/api/status
-curl -fsS http://127.0.0.1:8080/api/health
-curl -fsS http://127.0.0.1:8080/api/ready
-docker logs opspulse-backend
+kubectl -n opspulse port-forward svc/frontend 8081:8080
+kubectl -n monitoring port-forward svc/monitoring-grafana 3001:80
+kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-prometheus 9090:9090
+kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-alertmanager 9093:9093
 ```
 
-The `--network-alias backend` matches the DNS name in the Nginx configuration.
-The frontend is deliberately bound to EC2's loopback interface, not the internet.
-If any container exits, use `docker ps -a` and `docker logs CONTAINER_NAME`.
-If port 8080 is busy, use a different host port (e.g. 8081) in the frontend
-command and update your SSH tunnel accordingly.
-
-## 5. Open the premium dashboard on your Mac
-
-In a separate Mac terminal (replace the key and public IP):
+From the reviewer's local machine (authorized SSH key only, replace placeholders):
 
 ```bash
-ssh -i ~/Downloads/devops-key.pem -N -L 8080:127.0.0.1:8080 ubuntu@PUBLIC_IP
+ssh -i /path/to/authorized-key.pem -N \
+  -L 8081:127.0.0.1:8081 -L 3001:127.0.0.1:3001 \
+  -L 9090:127.0.0.1:9090 -L 9093:127.0.0.1:9093 ubuntu@PUBLIC_IP
 ```
 
-Leave that terminal open. Visit **http://localhost:8080** in your browser.
-SSH port 22 must be allowed from your IP. You do not need to open ports 5000 or
-8080 in the EC2 security group. Refresh, pause/resume, and the Run test request
-button are functional. The dashboard updates every five seconds.
+| Endpoint | Local URL |
+|---|---|
+| Web app | http://localhost:8081 |
+| Backend via frontend | http://localhost:8081/api/status |
+| Grafana | http://localhost:3001 |
+| Prometheus targets / alerts | http://localhost:9090/targets ; http://localhost:9090/alerts |
+| Alertmanager | http://localhost:9093 |
 
-## 6. Understand the API and metrics
+Grafana admin credentials are in the namespaced `opspulse-grafana-admin` Kubernetes Secret; the authorized operator retrieves them privately. Never include them in screenshots or repository files. Dashboard folder: OpsPulse; import JSON from `monitoring/dashboards/` if needed. Prometheus UID = `prometheus`, Loki UID = `loki`. Backend metrics are internal only.
 
-| Backend endpoint | Browser/proxy endpoint | Purpose |
-|---|---|---|
-| /health | /api/health | Liveness: is the Flask process serving? |
-| /ready | /api/ready | Readiness: can it serve requests? No DB is used. |
-| /api/status | /api/status | Actual process uptime, version, instance and completed request count |
-| /api/ping | /api/ping | Send a real test request |
-| /metrics | Internal only | Prometheus exposition format |
+## Acceptance tests and incident simulations
 
-Metrics include `app_requests_total{endpoint,method,status}`,
-`app_request_duration_seconds_bucket{endpoint,le}`,
-`app_uptime_seconds`, and standard process metrics.
-Backend liveness/readiness/metrics probes are excluded from the business
-request counter. Status polling itself counts, so the dashboard is not a count
-of human visitors. Values reset when the process restarts, and the count excludes
-the in-flight status request. Browser latency includes the network and Nginx;
-Prometheus duration measures time inside the Flask application.
+See [tests/simulate-incidents.md](tests/simulate-incidents.md). Run only on the isolated assessment VM after checking the healthy baseline. Incident 1 uses bad startup config; incident 2 uses a timed CPU workload inside the capped backend container. Both were exercised on 12 December 2026. The reports distinguish direct observations from unverified details:
 
-The dashboard is not a replacement for Grafana, and it only observes this API,
-not the entire cluster. The observation log is local to the browser session.
-The backend emits JSON HTTP request records through Python logging.
+- [Incident 1 postmortem](docs/incident-1-crashloop.md)
+- [Incident 2 postmortem](docs/incident-2-high-cpu.md)
+- [Operations runbook](docs/runbook.md)
+- [Security and design decisions](docs/security-design.md)
 
-## 7. Preview a failure and recovery (optional Docker smoke test)
+## Teardown (only after reviewer approval / demo complete)
 
-Stopping the test backend demonstrates the UI reflects real failure. **This is
-not a substitute for the required Kubernetes incident simulations and RCA.**
+Keep the VM, repo and runner operational until the assessment is accepted; teardown stops the application and may destroy retained evidence. Export screenshots and alert/log evidence before removing monitoring.
 
 ```bash
-docker stop opspulse-backend
-# Observe backend unavailable in your browser within about 10 seconds.
-docker start opspulse-backend
-# Observe recovery on the next successful probe.
-# If Nginx retained an old backend IP, run: docker restart opspulse-frontend
+helm uninstall opspulse -n opspulse
+helm uninstall opspulse-logging -n monitoring
+helm uninstall monitoring -n monitoring
+# Inspect before any deletion:
+kubectl get pvc -A
+kubectl get namespaces
 ```
 
-A later Helm simulation can set `APP_MODE=broken` on the backend Deployment
-to force startup to fail. Normal value is `normal`. Do not expose the simulation
-as an HTTP endpoint. Capture real Kubernetes events, logs, timestamps and alerts,
-then restore the normal configuration. High CPU simulation will be a separate
-bounded workload or service stress test.
+If the assessment namespaces are exclusively dedicated to this project and all retained data may be deleted, remove them only after approval: `kubectl delete namespace opspulse monitoring`. Stop/remove the GitHub runner via GitHub's generated removal instructions, revoke the push/pull tokens, delete the dedicated SSH access and remove temporary local forwards. Terminate EC2 and review EBS volumes, snapshots and public IP allocations in AWS only when authorized. Do not uninstall a shared k3s installation.
 
-## 8. Kubernetes integration notes for the next stage
+## Assumptions and acceptance status
 
-- backend container port: 5000; frontend: 8080.
-- Backend probes: HTTP GET /health and /ready. Frontend probe: GET /healthz.
-- Backend environment: APP_MODE=normal and APP_VERSION=1.0.0 (not secrets).
-- Backend process runs with UID 10001; Nginx unprivileged image listens on 8080.
-- Start with one backend replica for accurate process-level UI stats; for
-  multiple replicas, use Prometheus aggregation for cluster-wide counters.
-- Configure Prometheus ServiceMonitor or scrape configuration for backend:5000/metrics.
-  Keep the metrics endpoint internal. Use stable label selectors and
-  resource requests/limits on both Deployments.
-- Keep Docker Hub credentials and any SSH keys out of the repository.
+- Private repo access and restricted SSH are required for a live demonstration. Provide reviewer access securely; no public monitoring ports.
+- Both simulated incidents have observed evidence; confirm latest workflow success, both full dashboards with real metrics, latest alert clearance, and CPU-window application logs before sending the final submission. The CPU load command output is not a Loki application log and must not be misrepresented as one.
+- Promtail is used because the exercise requests it; it reached end of life on 2 March 2026. Production migration to Alloy, multiple nodes/replicas, TLS, external notification and stronger policies are future work.
+- Do not advertise broader uptime, availability or account-level security than tested. No database, no HA and no external pager were required for this lab.
 
-## 9. Local tests (optional)
-
-On a machine with Python 3.12 and pip:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r app/requirements.txt
-python3 -m unittest discover -s tests -v
-```
-
-Tests verify health/readiness, request counting, exported metrics and
-startup failure. They do not require Docker.
-
-## 10. Cleanup temporary Docker preview
-
-When ready to deploy with Helm, remove **only our test containers/network**.
-This will not delete k3s or your images.
-
-```bash
-docker rm -f opspulse-frontend opspulse-backend
-docker network rm opspulse-net
-```
-
-Close the SSH tunnel using Ctrl+C. The application does not need an AWS
-Load Balancer or public monitoring ports for the test.
